@@ -1,0 +1,147 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Student Hub</title><meta name="theme-color" content="#0a7cff"><link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
+<style>
+:root{--bg:#000;--card:#0a1220;--text:#fff;--mute:#9fb0c8;--line:#1c3154;--blue:#0a6cff;color-scheme:dark}
+:root[data-theme=light]{--bg:#f5f8ff;--card:#fff;--text:#0b1526;--mute:#506080;--line:#d3ddf0;color-scheme:light}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.5 system-ui,sans-serif;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+main{max-width:800px;margin:auto;padding:16px}header{display:flex;align-items:center;gap:10px;position:relative}header h1{font-size:20px;flex:1;margin:0}
+.logo{background:var(--blue);color:#fff;border-radius:10px;padding:8px 10px;font-weight:800}
+button,input,select,textarea{font:inherit;border-radius:8px;border:1px solid var(--line);padding:9px 12px;background:var(--card);color:var(--text);min-width:0;max-width:100%}
+button{cursor:pointer}.p{background:var(--blue);border-color:var(--blue);color:#fff;font-weight:600}
+#menu{position:absolute;right:0;top:48px;display:grid;gap:4px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:6px;z-index:2;min-width:180px}#menu button{border:0;text-align:left}
+nav{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0}nav button{flex:1}
+form{display:grid;gap:8px;margin:12px 0}textarea{min-height:120px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:8px 0;overflow-wrap:anywhere}.card small{display:block;color:var(--mute);margin-bottom:6px}
+.row{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:8px 0}#cal.month{display:grid;grid-template-columns:repeat(7,1fr);gap:3px}#cal.month button{padding:6px 0;min-height:52px}#cal .today{border-color:var(--blue);border-width:2px}
+#msg{color:var(--blue);min-height:24px}
+</style></head><body><main>
+<header><span class="logo">SH</span><h1>Student Hub</h1><button id="dots" aria-label="Menu" aria-expanded="false" hidden>⋮</button>
+<div id="menu" hidden><button data-go="settings">Settings</button><button data-go="remind">Reminders</button><button id="backup">Export my data</button><button id="theme">Switch theme</button><button data-go="help">Help and about</button><button id="out">Log out</button></div></header>
+<p id="msg" role="status"></p>
+<form id="auth"><input name="email" type="email" placeholder="Email" aria-label="Email" required><input name="password" type="password" placeholder="Password (8+ characters)" aria-label="Password" minlength="8" required><button class="p" name="in">Log in</button><button name="up">Create account</button><button type="button" id="google">Continue with Google</button></form>
+<div id="app" hidden><nav><button data-go="home">Dashboard</button><button data-go="notes">Notes</button><button data-go="calendar">Calendar</button><button data-go="tasks">Tasks</button></nav>
+<section id="home"><h2 id="hello"></h2><p class="card" id="quote"></p><p id="stats"></p><h3>Reminders</h3><div id="alerts"></div><h3>Due soon</h3><div id="soon"></div><h3>Today</h3><div id="today"></div><h3>Recent notes</h3><div id="recent"></div></section>
+<section id="notes"><h2>Notes</h2>
+<details class="card"><summary>Add a note</summary><form id="add">
+<input name="subject" placeholder="Subject or course" aria-label="Subject" required><input name="topic" placeholder="Topic" aria-label="Topic" required><input name="date" type="date" aria-label="Date" required>
+<input name="file" type="file" aria-label="File" accept=".pdf,.doc,.docx,.md,.txt,image/*">
+<textarea name="body" placeholder="Or type a note here (Markdown is fine)" aria-label="Note text"></textarea><button class="p">Save note</button></form></details>
+<input id="search" type="search" placeholder="Search topic, subject, file or text" aria-label="Search"> <select id="filter" aria-label="Filter by subject"></select> <input id="day" type="date" aria-label="Filter by date"><div id="list"></div></section>
+<section id="calendar"><h2>Calendar</h2>
+<details class="card"><summary>Add a class or event</summary><form id="ev">
+<input name="title" placeholder="Title" aria-label="Title" required><select name="kind" aria-label="Type"><option value="class">Class</option><option value="event">One-off event</option><option value="study">Study session</option><option value="personal">Personal block</option></select>
+<label>Date <input name="date" type="date" required></label><label>Starts <input name="start" type="time" required></label><label>Ends <input name="end" type="time" required></label>
+<input name="location" placeholder="Room or place" aria-label="Location"><label><input name="weekly" type="checkbox"> Repeat every week</label><label>Until (semester end) <input name="until" type="date"></label><button class="p">Save to calendar</button></form></details>
+<div class="row"><select id="view" aria-label="View"><option value="day">Day</option><option value="week" selected>Week</option><option value="month">Month</option></select><button id="prev" aria-label="Previous">‹</button><button id="now">Today</button><button id="next" aria-label="Next">›</button></div>
+<h3 id="range"></h3><div id="cal"></div>
+<div class="row"><button id="exp">Export ICS</button><label>Import ICS <input id="imp" type="file" accept=".ics,text/calendar"></label></div></section>
+<section id="tasks"><h2>Assignments</h2><details class="card" id="tbox"><summary>Add or edit an assignment</summary><form id="task"><input name="id" type="hidden">
+<input name="title" placeholder="Title" aria-label="Title" required><input name="subject" placeholder="Subject" aria-label="Subject" required><textarea name="description" placeholder="Description" aria-label="Description"></textarea><label>Due <input name="due" type="datetime-local" required></label>
+<select name="priority" aria-label="Priority"><option value="low">Low priority</option><option value="medium" selected>Medium priority</option><option value="high">High priority</option></select><button class="p">Save assignment</button></form></details><div id="tlist"></div></section>
+<section id="remind"><h2>Reminders</h2><form id="custom"><input name="message" placeholder="Your reminder message" aria-label="Message" required><label>When <input name="at" type="datetime-local" required></label><button class="p">Add reminder</button></form><div id="rlist"></div></section>
+<section id="settings"><h2>Settings</h2><form id="profile"><label for="nm">Display name</label><input id="nm" name="name" required><button class="p">Save name</button></form>
+<form id="prefs"><strong>Remind me before deadlines</strong><label><input type="checkbox" name="d1"> 1 day</label><label><input type="checkbox" name="d3"> 3 days</label><label><input type="checkbox" name="d7"> 1 week</label>
+<label>Minutes before classes and study sessions <input name="mins" type="number" min="0" max="1440" required></label><label><input type="checkbox" name="email"> Email me reminders</label><button class="p">Save reminder settings</button></form><button id="push">Turn on push notifications on this device</button>
+<form id="pass"><label for="pw">New password</label><input id="pw" name="password" type="password" minlength="8" required><button class="p">Change password</button></form></section>
+<section id="help"><h2>Help and about</h2><p>Add notes under Notes. Files can be up to 50 MB. PDFs and images open in a new tab. Word files download.</p></section>
+</div></main>
+<script>
+const {SUPABASE_URL,SUPABASE_KEY,VAPID_PUBLIC}=window.CONFIG||{};
+const $=s=>document.querySelector(s),say=t=>$('#msg').textContent=t,ok=r=>{if(r.error)throw r.error;return r.data};
+const Q=['Small steps every day add up.','Progress beats perfection.','Start before you feel ready.','One focused hour can change your week.','Your future self will thank you.','Hard things get easier with practice.','Done today is lighter tomorrow.'];
+let sb,user,notes=[],events=[],tasks=[],rems=[],cur=new Date();
+const S={not_started:'Not started',in_progress:'In progress',submitted:'Submitted',graded:'Graded'};
+const prefs=()=>({d1:true,d3:true,d7:true,mins:15,email:true,...user?.user_metadata?.prefs});
+const fmt=t=>new Date(t).toLocaleString([],{weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const root=document.documentElement;try{root.dataset.theme=localStorage.theme||'dark'}catch(e){}
+$('#theme').onclick=()=>{const t=root.dataset.theme==='light'?'dark':'light';root.dataset.theme=t;try{localStorage.theme=t}catch(e){}menu(false)};
+function menu(open){$('#menu').hidden=!open;$('#dots').setAttribute('aria-expanded',open)}
+$('#dots').onclick=e=>{e.stopPropagation();menu($('#menu').hidden)};addEventListener('click',e=>{if(!e.target.closest('#menu'))menu(false)});
+function go(id){document.querySelectorAll('section').forEach(s=>s.hidden=s.id!==id);menu(false);say('')}
+document.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>go(b.dataset.go));
+function btn(label,fn){const b=document.createElement('button');b.textContent=label;b.onclick=async()=>{try{await fn(b)}catch(e){say(e.message)}};return b}
+function card(n,full){const d=document.createElement('div'),h=document.createElement('strong'),s=document.createElement('small');d.className='card';h.textContent=n.topic;s.textContent=[n.subject,n.note_date,n.file_name].filter(Boolean).join(' · ');d.append(h,s);
+if(!full)return d;
+if(n.body){const x=document.createElement('details'),t=document.createElement('summary'),p=document.createElement('pre');t.textContent='Read note';p.style.whiteSpace='pre-wrap';p.textContent=n.body;x.append(t,p);d.append(x)}
+if(n.path)d.append(btn('Open file',async()=>{const w=window.open('','_blank');const word=/\.docx?$/i.test(n.file_name);const u=ok(await sb.storage.from('files').createSignedUrl(n.path,300,word?{download:n.file_name}:undefined)).signedUrl;if(w)w.location=u;else location=u}),' ');
+d.append(btn('Delete',async b=>{if(b.textContent==='Delete'){b.textContent='Tap to confirm';return}if(n.path)ok(await sb.storage.from('files').remove([n.path]));ok(await sb.from('notes').delete().eq('id',n.id));await load()}));return d}
+function fill(el,items,full,empty){el.replaceChildren(...items.map(n=>card(n,full)));if(!items.length)el.textContent=empty}
+function render(){const subs=[...new Set(notes.map(n=>n.subject))].sort(),f=$('#filter'),cur=f.value;f.replaceChildren(new Option('All subjects',''),...subs.map(s=>new Option(s,s)));f.value=subs.includes(cur)?cur:'';
+const q=$('#search').value.toLowerCase(),day=$('#day').value;
+fill($('#list'),notes.filter(n=>(!f.value||n.subject===f.value)&&(!day||n.note_date===day)&&[n.topic,n.subject,n.file_name,n.body].join(' ').toLowerCase().includes(q)),true,'No notes found. Open “Add a note” to create one.');
+fill($('#recent'),notes.slice(0,3),false,'Nothing yet. Add your first note under Notes.');
+$('#stats').textContent=notes.length+' notes across '+subs.length+' subjects';$('#quote').textContent=Q[Math.floor(Date.now()/864e5)%Q.length];
+const td=on(new Date());$('#today').replaceChildren(...td.map(x=>evCard(x)));if(!td.length)$('#today').textContent='Nothing scheduled today.';cal();extra();
+const name=user?.user_metadata?.name||'';$('#hello').textContent=name?'Hello, '+name:'Hello';$('#nm').value=name}
+async function load(){notes=ok(await sb.from('notes').select('*').order('created_at',{ascending:false}));events=ok(await sb.from('events').select('*').order('starts_at'));tasks=ok(await sb.from('assignments').select('*').order('due_at'));await plan();render()}
+async function plan(){const p=prefs(),now=Date.now(),want=[];const add=(k,id,t,m)=>{if(t>now){const at=new Date(t).toISOString();want.push({user_id:user.id,key:k+':'+id+':'+at,remind_at:at,message:m})}};
+for(const a of tasks)if(!['submitted','graded'].includes(a.status))for(const d of [1,3,7])if(p['d'+d])add('a',a.id,new Date(a.due_at)-d*864e5,a.title+' ('+a.subject+') is due '+fmt(a.due_at));
+for(let i=0;i<60;i++){const d=plus(new Date(),i);for(const e of on(d))if(e.kind!=='personal'){const s=new Date(e.starts_at),at=new Date(d.getFullYear(),d.getMonth(),d.getDate(),s.getHours(),s.getMinutes());add('e',e.id,at-p.mins*6e4,e.title+' starts '+fmt(at)+(e.location?' at '+e.location:''))}}
+const have=ok(await sb.from('reminders').select('*').order('remind_at')),keys=new Set(want.map(w=>w.key));
+const stale=have.filter(r=>(!r.key.startsWith('c:')&&new Date(r.remind_at)>now&&!keys.has(r.key))||new Date(r.remind_at)<now-30*864e5).map(r=>r.id);
+if(stale.length)ok(await sb.from('reminders').delete().in('id',stale));
+if(want.length)ok(await sb.from('reminders').upsert(want,{onConflict:'user_id,key'}));
+rems=ok(await sb.from('reminders').select('*').order('remind_at'))}
+function del(table,id){return btn('Delete',async b=>{if(b.textContent!=='Tap to confirm'){b.textContent='Tap to confirm';return}ok(await sb.from(table).delete().eq('id',id));await load()})}
+function box(title,sub){const d=document.createElement('div'),t=document.createElement('strong'),s=document.createElement('small');d.className='card';t.textContent=title;s.textContent=sub;d.append(t,s);return d}
+function taskCard(a,full){const late=new Date(a.due_at)<Date.now()&&!['submitted','graded'].includes(a.status);const d=box(a.title,[a.subject,(late?'Overdue: ':'Due ')+fmt(a.due_at),a.priority+' priority',S[a.status]].join(' · '));if(!full)return d;
+if(a.description){const p=document.createElement('p');p.textContent=a.description;d.append(p)}
+const sel=document.createElement('select');sel.setAttribute('aria-label','Status');sel.append(...Object.entries(S).map(([v,t])=>new Option(t,v)));sel.value=a.status;sel.onchange=async()=>{try{ok(await sb.from('assignments').update({status:sel.value}).eq('id',a.id));await load()}catch(e){say(e.message)}};
+d.append(sel,' ',btn('Edit',()=>{const f=$('#task').elements,x=new Date(a.due_at);for(const k of ['id','title','subject','description','priority'])f[k].value=a[k]||'';f.due.value=ymd(x)+'T'+hm(x);$('#tbox').open=true;$('#tbox').scrollIntoView()}),' ',del('assignments',a.id));return d}
+function list(sel,items,empty){$(sel).replaceChildren(...items);if(!items.length)$(sel).textContent=empty}
+function alerts(){const now=Date.now();list('#alerts',rems.filter(r=>{const t=new Date(r.remind_at);return t<=now&&t>now-864e5}).map(r=>box(r.message,fmt(r.remind_at))),'No reminders right now.')}
+function extra(){const open=tasks.filter(a=>!['submitted','graded'].includes(a.status));list('#tlist',tasks.map(a=>taskCard(a,true)),'No assignments yet.');list('#soon',open.filter(a=>new Date(a.due_at)-Date.now()<7*864e5).map(a=>taskCard(a)),'Nothing due this week.');
+list('#rlist',rems.filter(r=>r.key.startsWith('c:')&&new Date(r.remind_at)>Date.now()).map(r=>{const d=box(r.message,fmt(r.remind_at));d.append(del('reminders',r.id));return d}),'No custom reminders.');alerts();
+const p=prefs(),f=$('#prefs').elements;for(const k of ['d1','d3','d7','email'])f[k].checked=p[k];f.mins.value=p.mins}
+setInterval(alerts,30000);
+form('#task',async(o,el)=>{const row={title:o.title.trim(),subject:o.subject.trim(),description:o.description,priority:o.priority,due_at:new Date(o.due).toISOString()};ok(await(o.id?sb.from('assignments').update(row).eq('id',o.id):sb.from('assignments').insert(row)));el.reset();el.elements.id.value='';await load();return'Assignment saved.'});
+form('#custom',async(o,el)=>{const at=new Date(o.at);if(at<=Date.now())return'Pick a time in the future.';ok(await sb.from('reminders').upsert([{user_id:user.id,key:'c:'+crypto.randomUUID(),message:o.message,remind_at:at.toISOString()}],{onConflict:'user_id,key'}));el.reset();await load();return'Reminder added.'});
+form('#prefs',async(o)=>{user=ok(await sb.auth.updateUser({data:{prefs:{d1:!!o.d1,d3:!!o.d3,d7:!!o.d7,email:!!o.email,mins:+o.mins}}})).user;await load();return'Reminder settings saved.'});
+$('#push').onclick=async()=>{try{if(!VAPID_PUBLIC||VAPID_PUBLIC.startsWith('PASTE'))throw Error('Add your push key to config.js first.');if(!('PushManager'in window))throw Error('Push isn’t available here. On iPhone, add the app to your Home Screen first.');if(await Notification.requestPermission()!=='granted')throw Error('Notifications were not allowed.');
+const reg=await navigator.serviceWorker.ready,sub=(await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:VAPID_PUBLIC})).toJSON();ok(await sb.from('push_subscriptions').upsert({endpoint:sub.endpoint,keys:sub.keys}));say('Push is on for this device.')}catch(e){say(e.message)}};
+$('#backup').onclick=()=>{menu(false);const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({notes,events,assignments:tasks},null,1)],{type:'application/json'}));a.download='student-hub-backup.json';a.click()};
+const pad=n=>String(n).padStart(2,'0'),ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate()),hm=d=>pad(d.getHours())+':'+pad(d.getMinutes());
+const plus=(d,n)=>new Date(d.getFullYear(),d.getMonth(),d.getDate()+n);
+function on(d){const k=ymd(d);return events.filter(e=>{const s=new Date(e.starts_at),f=ymd(s);return f===k||(e.repeat_weekly&&k>f&&s.getDay()===d.getDay()&&(!e.repeat_until||k<=e.repeat_until))}).sort((a,b)=>hm(new Date(a.starts_at)).localeCompare(hm(new Date(b.starts_at))))}
+function evCard(e,del){const d=document.createElement('div'),t=document.createElement('strong'),s=document.createElement('small');d.className='card';t.textContent=e.title;s.textContent=[hm(new Date(e.starts_at))+(e.ends_at?' – '+hm(new Date(e.ends_at)):''),e.kind,e.location,e.repeat_weekly?'weekly':''].filter(Boolean).join(' · ');d.append(t,s);
+if(del)d.append(btn(e.repeat_weekly?'Delete all weeks':'Delete',async b=>{if(b.textContent!=='Tap to confirm'){b.textContent='Tap to confirm';return}ok(await sb.from('events').delete().eq('id',e.id));await load()}));return d}
+const label=(d,o)=>d.toLocaleDateString([],o);
+function cal(){const v=$('#view').value,box=$('#cal');box.className=v;box.replaceChildren();
+const day=d=>{const l=on(d);box.append(...(l.length?l.map(e=>evCard(e,true)):[Object.assign(document.createElement('p'),{textContent:'Nothing scheduled.'})]))};
+if(v==='day'){$('#range').textContent=label(cur,{weekday:'long',day:'numeric',month:'long',year:'numeric'});day(cur)}
+else if(v==='week'){const m=plus(cur,-((cur.getDay()+6)%7));$('#range').textContent='Week of '+label(m,{day:'numeric',month:'long',year:'numeric'});for(let i=0;i<7;i++){const d=plus(m,i);box.append(Object.assign(document.createElement('h4'),{textContent:label(d,{weekday:'long',day:'numeric'})}));day(d)}}
+else{const first=new Date(cur.getFullYear(),cur.getMonth(),1),start=plus(first,-((first.getDay()+6)%7));$('#range').textContent=label(cur,{month:'long',year:'numeric'});
+['Mo','Tu','We','Th','Fr','Sa','Su'].forEach(x=>box.append(Object.assign(document.createElement('small'),{textContent:x})));
+for(let i=0;i<42;i++){const d=plus(start,i),n=on(d).length,b=btn(d.getDate()+(n?' •'+n:''),()=>{cur=d;$('#view').value='day';cal()});b.setAttribute('aria-label',label(d,{day:'numeric',month:'long'})+', '+n+' events');if(d.getMonth()!==cur.getMonth())b.style.opacity=.4;if(ymd(d)===ymd(new Date()))b.className='today';box.append(b)}}}
+function step(n){const v=$('#view').value;cur=v==='month'?new Date(cur.getFullYear(),cur.getMonth()+n,1):plus(cur,v==='week'?7*n:n);cal()}
+$('#prev').onclick=()=>step(-1);$('#next').onclick=()=>step(1);$('#now').onclick=()=>{cur=new Date();cal()};$('#view').onchange=cal;
+const esc=s=>String(s).replace(/[\\;,]/g,'\\$&').replace(/\r?\n/g,'\\n'),unesc=s=>s.replace(/\\([\\;,nN])/g,(m,c)=>/n/i.test(c)?' ':c);
+const stamp=d=>ymd(d).replace(/-/g,'')+'T'+hm(d).replace(':','')+'00';
+function toICS(){const o=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Student Hub//EN'];for(const e of events){o.push('BEGIN:VEVENT','UID:'+e.id+'@studenthub','DTSTAMP:'+stamp(new Date())+'Z','DTSTART:'+stamp(new Date(e.starts_at)));if(e.ends_at)o.push('DTEND:'+stamp(new Date(e.ends_at)));o.push('SUMMARY:'+esc(e.title));if(e.location)o.push('LOCATION:'+esc(e.location));if(e.repeat_weekly)o.push('RRULE:FREQ=WEEKLY'+(e.repeat_until?';UNTIL='+e.repeat_until.replace(/-/g,'')+'T235959':''));o.push('END:VEVENT')}return o.concat('END:VCALENDAR').join('\r\n')}
+function when(v){const m=(v||'').match(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)?(Z)?)?/);if(!m)return null;const a=[+m[1],m[2]-1,+m[3],+(m[4]||0),+(m[5]||0)];return m[7]?new Date(Date.UTC(...a)):new Date(...a)}
+function fromICS(text){const rows=[];let simple=0;for(const block of text.replace(/\r?\n[ \t]/g,'').split('BEGIN:VEVENT').slice(1)){const p={};for(const line of block.split('BEGIN:VALARM')[0].split('END:VEVENT')[0].split(/\r?\n/)){const i=line.indexOf(':');if(i>0)p[line.slice(0,i).split(';')[0]]=line.slice(i+1)}
+const s=when(p.DTSTART);if(!s)continue;const e=when(p.DTEND),r=Object.fromEntries((p.RRULE||'').split(';').map(x=>x.split('=')));
+const weekly=r.FREQ==='WEEKLY'&&!(r.INTERVAL>1)&&!(r.BYDAY||'').includes(',');if(p.RRULE&&!weekly)simple++;
+let until=null;if(weekly&&r.UNTIL)until=ymd(when(r.UNTIL));if(weekly&&r.COUNT)until=ymd(plus(s,7*(r.COUNT-1)));
+rows.push({title:unesc(p.SUMMARY||'Untitled'),kind:weekly?'class':'event',starts_at:s.toISOString(),ends_at:e?e.toISOString():null,location:unesc(p.LOCATION||''),repeat_weekly:weekly,repeat_until:until})}return{rows,simple}}
+$('#exp').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([toICS()],{type:'text/calendar'}));a.download='student-hub.ics';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e4)};
+$('#imp').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{const{rows,simple}=fromICS(await f.text());if(!rows.length)say('No events found in that file.');else{ok(await sb.from('events').insert(rows));await load();say('Imported '+rows.length+' events.'+(simple?' '+simple+' had repeats I can’t copy, so only the first date was added.':''))}}catch(x){say(x.message)}e.target.value=''};
+['#search','#filter','#day'].forEach(i=>$(i).oninput=render);
+function form(id,fn){$(id).onsubmit=async e=>{e.preventDefault();const el=e.target,o=Object.fromEntries(new FormData(el)),b=e.submitter||el.querySelector('button');b.disabled=true;say('Working…');try{say(await fn(o,el,b)||'')}catch(x){say(x.message)}b.disabled=false}}
+form('#auth',async(o,el,b)=>{const c={email:o.email,password:o.password};const d=ok(await(b.name==='up'?sb.auth.signUp(c):sb.auth.signInWithPassword(c)));el.reset();if(!d.session)return'Check your email to confirm, then log in.'});
+$('#google').onclick=async()=>{try{ok(await sb.auth.signInWithOAuth({provider:'google',options:{redirectTo:location.href}}))}catch(e){say(e.message)}};
+form('#add',async(o,el)=>{const file=el.elements.file.files[0];if(!file&&!o.body.trim())return'Choose a file or type a note first.';
+const row={subject:o.subject.trim(),topic:o.topic.trim(),note_date:o.date,body:o.body};
+if(file){row.file_name=file.name;row.path=user.id+'/'+crypto.randomUUID();ok(await sb.storage.from('files').upload(row.path,file,{contentType:/\.(md|txt)$/i.test(file.name)?'text/plain;charset=utf-8':file.type}))}
+ok(await sb.from('notes').insert(row));el.reset();await load();return'Note saved.'});
+form('#ev',async(o,el)=>{const s=new Date(o.date+'T'+o.start),e=new Date(o.date+'T'+o.end);if(e<=s)return'End time must be after the start time.';if(o.weekly&&o.until&&o.until<o.date)return'“Until” must be on or after the first date.';
+ok(await sb.from('events').insert({title:o.title.trim(),kind:o.kind,starts_at:s.toISOString(),ends_at:e.toISOString(),location:o.location,repeat_weekly:!!o.weekly,repeat_until:o.weekly&&o.until||null}));cur=s;el.reset();await load();return'Added to your calendar.'});
+form('#profile',async o=>{user=ok(await sb.auth.updateUser({data:{name:o.name}})).user;render();return'Name saved.'});
+form('#pass',async(o,el)=>{ok(await sb.auth.updateUser({password:o.password}));el.reset();return'Password changed.'});
+function session(s){const u=s?.user||null;if(u?.id===user?.id)return;user=u;notes=[];events=[];tasks=[];rems=[];$('#auth').hidden=!!u;$('#app').hidden=$('#dots').hidden=!u;go('home');render();if(u)setTimeout(()=>load().catch(e=>say(e.message)))}
+$('#out').onclick=()=>{menu(false);sb.auth.signOut()};
+try{sb=supabase.createClient(SUPABASE_URL,SUPABASE_KEY);sb.auth.onAuthStateChange((e,s)=>session(s))}catch(e){say('Setup needed: add your Supabase values (see README) and check your internet.')}
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
